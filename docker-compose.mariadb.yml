@@ -1,0 +1,56 @@
+# Open Inventory with MariaDB.
+#
+#   cp .env.example .env    # set OI_DB_PASSWORD and MARIADB_ROOT_PASSWORD
+#   docker compose -f docker-compose.mariadb.yml up -d
+
+services:
+  app:
+    build: .
+    image: open-inventory:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${OI_PORT:-8080}:80"
+    environment:
+      OI_APP_URL: "${OI_APP_URL:-http://localhost:8080}"
+      OI_LANGUAGE: "${OI_LANGUAGE:-en}"
+      OI_TIMEZONE: "${OI_TIMEZONE:-Europe/Berlin}"
+      OI_TRUSTED_PROXIES: "${OI_TRUSTED_PROXIES:-}"
+      OI_DB_DRIVER: "mysql"
+      OI_DB_HOST: "db"
+      OI_DB_PORT: "3306"
+      OI_DB_NAME: "open_inventory"
+      OI_DB_USER: "open_inventory"
+      OI_DB_PASSWORD: "${OI_DB_PASSWORD:?Please set OI_DB_PASSWORD in .env}"
+      OI_MAIL_TRANSPORT: "${OI_MAIL_TRANSPORT:-smtp}"
+      OI_MAIL_HOST: "${OI_MAIL_HOST:-}"
+      OI_MAIL_PORT: "${OI_MAIL_PORT:-587}"
+      OI_MAIL_ENCRYPTION: "${OI_MAIL_ENCRYPTION:-tls}"
+      OI_MAIL_USERNAME: "${OI_MAIL_USERNAME:-}"
+      OI_MAIL_PASSWORD: "${OI_MAIL_PASSWORD:-}"
+      OI_MAIL_FROM_ADDRESS: "${OI_MAIL_FROM_ADDRESS:-}"
+      OI_MAIL_FROM_NAME: "${OI_MAIL_FROM_NAME:-Open Inventory}"
+    volumes:
+      - open-inventory-data:/var/www/open-inventory/storage
+
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: "open_inventory"
+      MARIADB_USER: "open_inventory"
+      MARIADB_PASSWORD: "${OI_DB_PASSWORD:?Please set OI_DB_PASSWORD in .env}"
+      MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD:?Please set MARIADB_ROOT_PASSWORD in .env}"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - open-inventory-db:/var/lib/mysql
+
+volumes:
+  open-inventory-data:
+  open-inventory-db:

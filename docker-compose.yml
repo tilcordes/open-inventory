@@ -1,0 +1,33 @@
+# Open Inventory with SQLite (no separate database server required).
+#
+#   cp .env.example .env    # adjust the values
+#   docker compose up -d
+#
+# For MySQL/MariaDB see docker-compose.mariadb.yml.
+
+services:
+  app:
+    build: .
+    image: open-inventory:latest
+    restart: unless-stopped
+    ports:
+      - "${OI_PORT:-8080}:80"
+    environment:
+      OI_APP_URL: "${OI_APP_URL:-http://localhost:8080}"
+      OI_LANGUAGE: "${OI_LANGUAGE:-en}"
+      OI_TIMEZONE: "${OI_TIMEZONE:-Europe/Berlin}"
+      OI_TRUSTED_PROXIES: "${OI_TRUSTED_PROXIES:-}"
+      OI_DB_DRIVER: "sqlite"
+      OI_MAIL_TRANSPORT: "${OI_MAIL_TRANSPORT:-smtp}"
+      OI_MAIL_HOST: "${OI_MAIL_HOST:-}"
+      OI_MAIL_PORT: "${OI_MAIL_PORT:-587}"
+      OI_MAIL_ENCRYPTION: "${OI_MAIL_ENCRYPTION:-tls}"
+      OI_MAIL_USERNAME: "${OI_MAIL_USERNAME:-}"
+      OI_MAIL_PASSWORD: "${OI_MAIL_PASSWORD:-}"
+      OI_MAIL_FROM_ADDRESS: "${OI_MAIL_FROM_ADDRESS:-}"
+      OI_MAIL_FROM_NAME: "${OI_MAIL_FROM_NAME:-Open Inventory}"
+    volumes:
+      - open-inventory-data:/var/www/open-inventory/storage
+
+volumes:
+  open-inventory-data:

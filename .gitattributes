@@ -1,0 +1,10 @@
+# Normalise line endings
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+
+# Development files that are not part of release archives
+/.github export-ignore
+/tests export-ignore
+/.editorconfig export-ignore
+/.gitattributes export-ignore

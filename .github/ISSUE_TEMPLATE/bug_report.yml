@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. **Security vulnerabilities must not be reported here** – please use the private reporting described in SECURITY.md.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+  - type: input
+    id: version
+    attributes:
+      label: Open Inventory version
+      description: Shown at the bottom of every page.
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation
+      options:
+        - Shared web hosting
+        - Docker
+        - Own server (Apache)
+        - Own server (nginx)
+        - Other
+  - type: input
+    id: environment
+    attributes:
+      label: PHP version, database and browser
+      placeholder: PHP 8.3, SQLite, Firefox 140
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output
+      description: Relevant lines from storage/logs/app.log (remove personal data first).
+      render: text

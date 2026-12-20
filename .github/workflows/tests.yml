@@ -1,0 +1,95 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    name: PHP ${{ matrix.php }} / SQLite
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, pdo_sqlite, pdo_mysql, gd, zlib, zip, pcntl
+          coverage: none
+          tools: none
+      - name: Lint
+        run: |
+          find src views lang migrations config public tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+          php -l bin/console > /dev/null
+      - name: Tests
+        run: php tests/run.php
+
+  database:
+    name: ${{ matrix.database.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database:
+          - { name: MariaDB 11, image: 'mariadb:11' }
+          - { name: MariaDB 10.6, image: 'mariadb:10.6' }
+          - { name: MySQL 8.4, image: 'mysql:8.4' }
+    services:
+      db:
+        image: ${{ matrix.database.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: open_inventory_test
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: open_inventory_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot || healthcheck.sh --connect"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_mysql, pdo_sqlite, gd, zlib
+          coverage: none
+          tools: none
+      - name: Tests
+        env:
+          OI_TEST_DB_DRIVER: mysql
+          OI_TEST_DB_HOST: 127.0.0.1
+          OI_TEST_DB_PORT: 3306
+          OI_TEST_DB_NAME: open_inventory_test
+          OI_TEST_DB_USER: root
+          OI_TEST_DB_PASSWORD: root
+        run: php tests/run.php
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t open-inventory:test .
+      - name: Start and check the setup page
+        run: |
+          docker run -d --name oi -p 8080:80 -e OI_APP_URL=http://localhost:8080 open-inventory:test
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/setup | grep -q 'name="setup_key"'; then
+              echo "Setup page reachable"; break
+            fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8080/setup | grep -q 'name="setup_key"'
+          docker exec -u www-data oi php bin/console setup:key | grep -Eq '^[a-f0-9]{32}$'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/assets/app.css)" = "200"
+      - name: Container logs
+        if: always()
+        run: docker logs oi || true

@@ -1,0 +1,168 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * Command line tool for administrators with shell access.
+ * Run "php bin/console help" for a list of commands.
+ */
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+use OpenInventory\App;
+use OpenInventory\Mail\MailException;
+use OpenInventory\Migrator;
+use OpenInventory\Permissions;
+use OpenInventory\Repository\UserRepository;
+use OpenInventory\Support\Passwords;
+
+/** @return array{0:list<string>,1:array<string,string>} */
+function parse_arguments(array $argv): array
+{
+    $positional = [];
+    $options = [];
+    foreach (array_slice($argv, 2) as $argument) {
+        if (preg_match('/^--([a-z-]+)=(.*)$/', $argument, $m) === 1) {
+            $options[$m[1]] = $m[2];
+        } elseif (str_starts_with($argument, '--')) {
+            $options[substr($argument, 2)] = '1';
+        } else {
+            $positional[] = $argument;
+        }
+    }
+
+    return [$positional, $options];
+}
+
+function out(string $message): void
+{
+    fwrite(STDOUT, $message . PHP_EOL);
+}
+
+function fail(string $message): never
+{
+    fwrite(STDERR, 'Error: ' . $message . PHP_EOL);
+    exit(1);
+}
+
+function prompt_secret(string $label): string
+{
+    fwrite(STDOUT, $label);
+    $hidden = DIRECTORY_SEPARATOR === '/' && function_exists('shell_exec') && @shell_exec('stty -echo 2>/dev/null') !== null;
+    $value = rtrim((string) fgets(STDIN), "\r\n");
+    if ($hidden) {
+        @shell_exec('stty echo 2>/dev/null');
+        fwrite(STDOUT, PHP_EOL);
+    }
+
+    return $value;
+}
+
+$command = $argv[1] ?? 'help';
+[$args, $options] = parse_arguments($argv);
+
+$app = App::create();
+try {
+    $app->bootServices();
+} catch (Throwable $e) {
+    fail($e->getMessage());
+}
+$users = new UserRepository($app->db);
+$minLength = max(8, $app->config->int('security.password_min_length', 10));
+
+switch ($command) {
+    case 'migrate':
+        $applied = (new Migrator($app->db, OI_ROOT . '/migrations'))->migrate();
+        out($applied === [] ? 'The database is up to date.' : 'Applied migrations: ' . implode(', ', $applied));
+        break;
+
+    case 'setup:key':
+        if ($users->exists()) {
+            fail('The setup has already been completed.');
+        }
+        $file = $app->config->storagePath('setup-key.txt');
+        if (!is_file($file)) {
+            fail('No setup key exists yet. Open the application in a browser first, or create an administrator with "user:create-admin".');
+        }
+        out(trim((string) file_get_contents($file)));
+        break;
+
+    case 'user:create-admin':
+        $email = UserRepository::normalizeEmail($options['email'] ?? '');
+        $name = trim($options['name'] ?? '');
+        if (!UserRepository::isValidEmail($email) || $name === '') {
+            fail('Usage: user:create-admin --email=<address> --name="<name>" [--generate-password]');
+        }
+        if ($users->emailTaken($email)) {
+            fail('A user with this e-mail address already exists.');
+        }
+        if (isset($options['generate-password'])) {
+            $password = Passwords::generate();
+            $mustChange = true;
+        } else {
+            $password = prompt_secret('Password: ');
+            if (!hash_equals($password, prompt_secret('Repeat password: '))) {
+                fail('The passwords do not match.');
+            }
+            $error = Passwords::validate($password, $minLength, $email);
+            if ($error !== null) {
+                fail($app->i18n->t($error, ['min' => $minLength]));
+            }
+            $mustChange = false;
+        }
+        $users->create($name, $email, Passwords::hash($password), $mustChange, Permissions::ALL);
+        @unlink($app->config->storagePath('setup-key.txt'));
+        out('Administrator ' . $email . ' created.');
+        if ($mustChange) {
+            out('Temporary password (must be changed at first sign-in): ' . $password);
+        }
+        break;
+
+    case 'user:reset-password':
+        $user = $users->findByEmail($args[0] ?? '');
+        if ($user === null) {
+            fail('Usage: user:reset-password <email> (user not found)');
+        }
+        $password = Passwords::generate();
+        $users->update((int) $user['id'], ['password_hash' => Passwords::hash($password), 'must_change_password' => 1, 'is_active' => 1]);
+        $users->bumpSessionVersion((int) $user['id']);
+        $app->db->execute('DELETE FROM login_attempts');
+        out('New temporary password for ' . $user['email'] . ': ' . $password);
+        break;
+
+    case 'user:unlock':
+        $app->db->execute('DELETE FROM login_attempts');
+        out('All login lockouts have been lifted.');
+        break;
+
+    case 'mail:test':
+        $to = $args[0] ?? '';
+        if (!UserRepository::isValidEmail($to)) {
+            fail('Usage: mail:test <email>');
+        }
+        try {
+            $app->mailer()->send($to, '', 'Open Inventory test e-mail', "This is a test message. E-mail delivery works.\n");
+            out('Test e-mail sent to ' . $to . '.');
+        } catch (MailException $e) {
+            fail($e->getMessage());
+        }
+        break;
+
+    case 'help':
+    default:
+        out('Open Inventory ' . App::VERSION . ' – command line tool');
+        out('');
+        out('  migrate                                   Apply database migrations');
+        out('  setup:key                                 Show the key required by the web setup');
+        out('  user:create-admin --email= --name=        Create an administrator (asks for a password,');
+        out('                    [--generate-password]   or generates a temporary one)');
+        out('  user:reset-password <email>               Issue a new temporary password');
+        out('  user:unlock                               Lift all login lockouts');
+        out('  mail:test <email>                         Send a test e-mail');
+        exit($command === 'help' ? 0 : 1);
+}

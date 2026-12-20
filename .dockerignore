@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+.idea
+.vscode
+docker-compose*.yml
+config/config.php
+storage/database/*
+storage/sessions/*
+storage/uploads/*
+storage/logs/*
+storage/setup-key.txt
+tests

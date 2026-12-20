@@ -1,0 +1,23 @@
+{
+  "name": "open-inventory/open-inventory",
+  "description": "Web application for annual stock-taking with multiple simultaneous counters.",
+  "type": "project",
+  "license": "MIT",
+  "keywords": ["inventory", "stock-taking", "warehouse", "php"],
+  "require": {
+    "php": ">=8.2",
+    "ext-mbstring": "*",
+    "ext-pdo": "*"
+  },
+  "suggest": {
+    "ext-pdo_sqlite": "Required for SQLite databases (default).",
+    "ext-pdo_mysql": "Required for MySQL/MariaDB databases.",
+    "ext-openssl": "Required for encrypted SMTP connections.",
+    "ext-zlib": "Smaller PDF and spreadsheet exports.",
+    "ext-gd": "Logo images are re-encoded and resized on upload."
+  },
+  "scripts": {
+    "test": "php tests/run.php",
+    "lint": "find src views lang migrations config public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l"
+  }
+}

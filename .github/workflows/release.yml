@@ -1,0 +1,57 @@
+name: Release
+
+# Pushing a tag such as "v1.0.0" runs the tests, builds the download archive
+# and publishes a GitHub release with the notes from CHANGELOG.md.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_sqlite, gd, zlib, pcntl
+          coverage: none
+          tools: none
+      - name: Check version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          APP_VERSION="$(php -r 'require "src/bootstrap.php"; echo OpenInventory\App::VERSION;')"
+          if [ "$VERSION" != "$APP_VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match App::VERSION ($APP_VERSION)"; exit 1
+          fi
+          if ! awk -v heading="## $VERSION (" 'index($0, heading) == 1 { found = 1 } END { exit !found }' CHANGELOG.md; then
+            echo "CHANGELOG.md has no section \"## $VERSION (YYYY-MM-DD)\""; exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Tests
+        run: php tests/run.php
+      - name: Build archive
+        run: |
+          git archive --format=zip --prefix="open-inventory-$VERSION/" -o "open-inventory-$VERSION.zip" HEAD
+          sha256sum "open-inventory-$VERSION.zip" > "open-inventory-$VERSION.zip.sha256"
+      - name: Release notes
+        run: |
+          awk -v heading="## $VERSION (" '
+            index($0, heading) == 1 { found = 1 }
+            found && /^## / && index($0, heading) != 1 { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          cat release-notes.md
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PRERELEASE=""
+          case "$VERSION" in *-*) PRERELEASE="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" \
+            "open-inventory-$VERSION.zip" "open-inventory-$VERSION.zip.sha256" \
+            --title "$GITHUB_REF_NAME" --notes-file release-notes.md $PRERELEASE
