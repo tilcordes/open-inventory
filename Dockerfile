@@ -1,4 +1,4 @@
-FROM php:8.4-apache
+FROM php:8.5-apache
 
 # PHP extensions: GD for logo processing, pdo_mysql for MySQL/MariaDB.
 # pdo_sqlite, mbstring, openssl and zlib are part of the base image.
